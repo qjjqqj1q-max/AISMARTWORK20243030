@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>보고서 전자책 — 배송 한 번의 지연, 멤버십 하나의 이탈</title>
+<style>
+:root{--navy:#0B3A6B;--gold:#C89B3C;--ink:#1d2b3a;--desk:#e9e1d0;--bar:#fbf7ee;--line:#d9cfb8}
+@media(prefers-color-scheme:dark){:root{--desk:#141c29;--bar:#1a2433;--ink:#e8edf4;--line:#2c3a50;--navy:#8fb8ea}}
+*{box-sizing:border-box;margin:0}html,body{height:100%}
+body{background:var(--desk);color:var(--ink);font:15px/1.5 Pretendard,'Noto Sans KR','Malgun Gothic',sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:8px 14px;background:var(--bar);border-bottom:1px solid var(--line);font-size:13px}
+header b{color:var(--navy);margin-right:4px}.sp{flex:1}
+button,.btn{background:none;color:var(--ink);border:1.5px solid var(--gold);border-radius:999px;padding:5px 13px;font-weight:700;cursor:pointer;text-decoration:none;font-size:13px;display:inline-block}
+button.on,.btn.fill{background:var(--gold);color:#14213a}
+button:disabled{opacity:.4;cursor:default}
+#pg{min-width:84px;text-align:center;font-weight:700}
+#vol{width:76px;accent-color:var(--gold)}
+main{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:12px;position:relative}
+#book{width:100%;height:100%}
+main>#book{overflow:hidden}
+#msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font-weight:700;text-align:center;padding:20px}
+#bar{width:220px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--gold);transition:width .2s}
+footer{padding:6px 12px 10px;text-align:center;font-size:12px;color:#6B7A90}
+.stf__item img{width:100%;height:100%;display:block}
+</style></head><body>
+<header>
+<a class="btn" href="../">← 홈</a><b>보고서 전자책</b>
+<button id="cov">표지</button><button id="toc">목차</button>
+<button id="pv" aria-label="이전 쪽">←</button><span id="pg">– / –</span><button id="nx" aria-label="다음 쪽">→</button>
+<span class="sp"></span>
+<button id="btn-sfx" aria-pressed="true">효과음</button>
+<button id="bgm">♪ 배경음악</button><input id="vol" type="range" min="0" max="1" step=".05" value=".4" aria-label="볼륨">
+<a class="btn" href="../assets/report.pdf" download>PDF ↓</a><a class="btn" href="summary/">요약 전자책</a>
+</header>
+<main><div id="book"></div>
+<div id="msg"><span id="mt">보고서를 책으로 만드는 중…</span><div id="bar"><i></i></div></div></main>
+<footer>클릭 · 드래그 · 방향키(← →)로 넘깁니다. 이 전자책은 보고서 PDF(assets/report.pdf)를 그대로 읽어 만들어지므로 보고서와 항상 같은 내용입니다.</footer>
+<audio id="au" src="../assets/ambient.mp3" loop preload="none"></audio>
+<script src="lib/pdf.min.js"></script><script src="lib/page-flip.browser.js"></script><script src="sfx.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+pdfjsLib.GlobalWorkerOptions.workerSrc='lib/pdf.worker.min.js';
+let pf=null,N=0;
+const au=$('#au'),vol=$('#vol');au.volume=+vol.value;
+function ind(){if(!pf)return;const i=pf.getCurrentPageIndex();$('#pg').textContent=(i+1)+' / '+N;}
+async function build(){
+  try{
+    const pdf=await pdfjsLib.getDocument({url:'../assets/report.pdf',isEvalSupported:false}).promise;
+    N=pdf.numPages;const urls=[];
+    for(let i=1;i<=N;i++){
+      const page=await pdf.getPage(i),vp=page.getViewport({scale:1.7}),c=document.createElement('canvas');
+      c.width=vp.width;c.height=vp.height;
+      await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+      urls.push(c.toDataURL('image/jpeg',.9));
+      $('#bar i').style.width=(i/N*100)+'%';$('#mt').textContent='보고서를 책으로 만드는 중… '+i+' / '+N;
+    }
+    const v0=await pdf.getPage(1).then(p=>p.getViewport({scale:1}));
+    const W=520,H=Math.round(W*v0.height/v0.width);
+    pf=new St.PageFlip($('#book'),{width:W,height:H,size:'stretch',minWidth:300,maxWidth:640,minHeight:Math.round(300*H/W),maxHeight:Math.round(640*H/W),
+      showCover:true,usePortrait:true,mobileScrollSupport:false,flippingTime:700,maxShadowOpacity:.4,drawShadow:true,swipeDistance:30});
+    pf.loadFromImages(urls);
+    pf.on('flip',ind);pf.on('changeState',e=>{if(e.data==='flipping'&&window.__pageSfx)window.__pageSfx()});
+    $('#msg').remove();ind();dispatchEvent(new Event('resize'));
+  }catch(e){
+    $('#mt').textContent='전자책을 불러오지 못했습니다. 웹 서버(배포된 주소)에서 열어 주세요. 보고서는 상단 PDF 버튼으로 받을 수 있습니다.';$('#bar').remove();console.error(e);
+  }
+}
+$('#pv').onclick=()=>pf&&pf.flipPrev();$('#nx').onclick=()=>pf&&pf.flipNext();
+$('#cov').onclick=()=>pf&&pf.turnToPage(0);$('#toc').onclick=()=>pf&&pf.turnToPage(1);
+addEventListener('keydown',e=>{if(e.key==='ArrowRight')$('#nx').click();if(e.key==='ArrowLeft')$('#pv').click()});
+let bgmOff=false;
+const tg=()=>{if(au.paused){au.play().then(()=>{$('#bgm').classList.add('on');$('#bgm').textContent='♪ 재생 중'}).catch(()=>{})}else{au.pause();bgmOff=true;$('#bgm').classList.remove('on');$('#bgm').textContent='♪ 배경음악'}};
+$('#bgm').onclick=tg;vol.oninput=()=>au.volume=+vol.value;
+// 첫 클릭/키 입력 시 배경음악 자동 시작(브라우저는 사용자 동작 전 재생을 막음)
+const first=e=>{if(e.target.closest&&e.target.closest('#bgm'))return;removeEventListener('pointerdown',first);if(!bgmOff&&au.paused)tg()};
+addEventListener('pointerdown',first);
+build();
+</script></body></html>
